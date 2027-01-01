@@ -18,8 +18,8 @@ android {
         applicationId = "com.coinflip.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
         // 只给真机测试用：加 -PwebDebug=true 时允许电脑经 USB 检查页面。正式包是 false。
         buildConfigField("boolean", "WEB_DEBUG", providers.gradleProperty("webDebug").getOrElse("false"))
     }

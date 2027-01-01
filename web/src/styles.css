@@ -82,6 +82,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
 .swatches button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 2px solid transparent; }
 .swatches button::before { content: ""; width: 30px; height: 30px; border-radius: 50%; background: var(--c); box-shadow: 0 1px 2px #0005 inset; }
 .swatches button[aria-checked="true"] { border-color: var(--ink); }
+.designs { display: flex; gap: 6px; }
+.designs button { width: 50px; height: 50px; border-radius: 50%; border: 2px solid transparent; padding: 3px; background: center / cover content-box no-repeat; }
+.designs button[aria-checked="true"] { border-color: var(--ink); }
 .bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; align-items: end; position: relative; }
 .bars div { display: grid; justify-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .bars i { display: block; width: 100%; max-width: 30px; background: var(--heads); border-radius: 4px 4px 0 0; }

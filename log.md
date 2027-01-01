@@ -1,11 +1,11 @@
 # 掷硬币（coin-flip）日志
 
-安卓 3D 掷硬币、掷骰子应用。成品：`dist/coin-flip-1.3.0.apk`。
+安卓 3D 掷硬币、掷骰子应用。成品：`dist/coin-flip-1.4.0.apk`。
 
 ## 结构
 - `web/`：Vite + TypeScript 页面。`src/core` 随机源、物理、物理线程；`src/scene` 硬币、骰子、托盘、镜头、播放；`src/ui` 弹层和统计；`src/game.ts` 投掷流程。
 - `android/`：Kotlin 外壳（WebView 本地加载、震动、最高刷新率、返回键、安全区）。不申请联网权限。
-- `tools/`：`portrait.py` 把头像插画变成浮雕高度图，`bake_claude.py` 生成硬币贴图，`bake_tray.py` 生成皮革和木纹，`make_icon.py` 生成图标，`look.py` 看硬币外观，`verify_view.py` 核对画面与计数，`ui_shots.py` 拍弹层，`phone_test.py` 在 Chrome 里测流畅度，`device_test.mjs` 真机测试。
+- `tools/`：`characters.py` 是四位人物的分区配置，`portrait.py` 把插画变成浮雕和颜料图，`bake_coins.py` 生成硬币贴图（`sketch <人物>` 只看反面），`bake_tray.py` 生成皮革和木纹，`make_icon.py` 生成图标，`look.py` 看硬币外观，`verify_view.py` 核对画面与计数，`ui_shots.py` 拍弹层，`phone_test.py` 在 Chrome 里测流畅度，`device_test.mjs` 真机测试。
 - `local/` 存放不提交的旧版素材。
 
 ## 常用命令
@@ -52,3 +52,13 @@
 - 做法：手工轮廓用 GrabCut 贴到真实边缘，按头发、脸、眼睛、衣服分区隆起；线稿刻成沟，明暗压成发丝；沟里和头发略做旧，脸才突出。
 - 插画里衣服上的光斑会被误当成线条，要按亮度排除。
 - 原插画不提交，只提交生成的高度图 `assets/coin`，所以不需要插画也能重新生成贴图。
+
+## 2027-01-01 1.4.0：四款彩色头像硬币
+- 新增 DeepSeek、Gemini、GPT，连同 Claude 共四款，在设置里切换，默认 DeepSeek。反面依次是小鲸鱼、一对猫爪、白龙戏珠、像素小螃蟹。
+- 人物全身上色，颜色取自插画并提亮；底面和币缘仍是金属。上色处在贴图里关掉金属度，所以不会被反光盖住。
+- 上色有银色、点缀、彩色三种，默认彩色。银色灰度、点缀范围和银色粗糙度存在 `plain.webp` 三个通道里，由着色器混合，切换不用重新加载。
+- 每款一套贴图，只加载当前这一款；切换时先传到显卡再替换并释放旧的，连点也不会错乱或越占越多。
+- `assets/coin` 里的 `-color.webp` 是从插画取出的人物颜色，随仓库提交；完整插画仍不提交。
+- 新增人物：插画放 `assets/source`，在 `characters.py` 加分区，在 `bake_coins.py` 加反面和名字位置，再到 `web/src/scene/coin.ts` 的 `DESIGNS` 登记。
+- 生成贴图很占内存，四个进程同时用双精度会内存不足，现用单精度、两个进程。
+- 1.4.0 没有在手机上测过；手机上装的是自用的 1.2.0。

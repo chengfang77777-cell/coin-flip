@@ -4,7 +4,7 @@
 
 **Android 3D 掷硬币与掷骰子应用。真实刚体物理，硬币正反面概率各为 1/2，骰子每个点数概率各为 1/6。**
 
-![Version](https://img.shields.io/badge/version-1.3.0-2f5aa8)
+![Version](https://img.shields.io/badge/version-1.4.0-2f5aa8)
 ![Platform](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-0.188-000000?logo=threedotjs)
 ![Rapier](https://img.shields.io/badge/Rapier-0.21-c9772f)
@@ -13,7 +13,7 @@
 
 **简体中文** | [English](./README_EN.md)
 
-<a href="docs/demo.mp4"><img src="docs/images/demo.webp" width="820" alt="演示：单枚投掷、慢动作、硬币与骰子同投、100 枚硬币、底盘与语言切换、统计"></a>
+<a href="docs/demo.mp4"><img src="docs/images/demo.webp" width="820" alt="演示：单枚投掷、四款硬币、三种上色、慢动作、硬币与骰子同投、100 枚硬币、底盘与语言切换、统计"></a>
 
 [▶ 观看演示视频（60 帧，有声）](docs/demo.mp4)
 
@@ -25,7 +25,7 @@
 
 | 功能 | 说明 |
 |---|---|
-| 硬币 | 1～100 枚同时投掷，正面是人物头像，反面是大丽花与枫叶，均为立体浮雕 |
+| 硬币 | 1～100 枚同时投掷，共四款：DeepSeek、Claude、Gemini、GPT，在设置中切换 |
 | 骰子 | 0～30 颗，可与硬币同时投掷，默认不放骰子 |
 | 力度 | 按住按钮蓄力，松手抛出；也可以在画面上向上滑动投掷 |
 | 结果 | 显示正反面数量、每颗骰子的点数与合计 |
@@ -35,6 +35,23 @@
 | 其他 | 撞击音效与震动、慢动作、三档画质 |
 
 应用不申请联网权限，投掷记录只保存在本机。
+
+## 硬币
+
+![四款硬币的正面与反面](docs/images/coins.webp)
+
+| 款式 | 正面 | 反面 |
+|---|---|---|
+| DeepSeek（默认） | 蓝发女仆 | 小鲸鱼与海浪 |
+| Claude | 橙发少女 | 像素小螃蟹 |
+| Gemini | 异色瞳猫耳少女 | 一对猫爪与四角星 |
+| GPT | 白发龙角少女 | 白龙戏珠 |
+
+人物头像一面为正面，“COIN FLIP”字样一面为反面。图案均为立体浮雕，底面和币缘为银色金属。
+
+![银色、点缀、彩色三种上色](docs/images/finishes.webp)
+
+上色有三种：银色、点缀（只给眼睛、头饰等处上色）、彩色（默认），在设置中切换。
 
 ## 公平性
 
@@ -124,9 +141,9 @@ tools           贴图与图标生成、截图、录制和真机测试脚本
 
 ## 说明
 
-硬币图案为自制的虚构纪念币样式，不对应任何国家或地区的流通货币。
+硬币为虚构的纪念币样式，不对应任何国家或地区的流通货币。
 
-这是个人作品，与 Anthropic 无关，也未获其认可或赞助。
+这是个人作品，硬币上的人物为拟人形象。本项目与 DeepSeek、Anthropic、Google、OpenAI 无关，也未获其认可或赞助。相关名称归各自所有者所有。
 
 ## 许可证
 

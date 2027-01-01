@@ -1,6 +1,15 @@
 import * as THREE from "three";
 import { COIN, DIE, MAX_COINS, MAX_DICE } from "../core/spec.ts";
 
+/** 可选的硬币，键同时是 coin/ 下的贴图目录名 */
+export const DESIGNS = { deepseek: "DeepSeek", claude: "Claude", gemini: "Gemini", gpt: "GPT" } as const;
+export type Design = keyof typeof DESIGNS;
+/** 上色方式：纯银色、只在标志处点缀、全部上色 */
+export const FINISHES = ["silver", "accent", "color"] as const;
+export type Finish = (typeof FINISHES)[number];
+/** plain 的三个通道：银色版的灰度、点缀范围、粗糙度 */
+export type CoinMaps = Record<"albedo" | "normal" | "orm" | "plain", THREE.Texture>;
+
 /** 截面轮廓（右半边上表面，从圆心到腰线）：半径、高度、法线 */
 const R = COIN.radius;
 const H = COIN.thickness / 2;
@@ -75,7 +84,12 @@ function coinGeometry(segments: number): THREE.BufferGeometry {
   return g;
 }
 
-function coinMaterial(maps: { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }): THREE.MeshStandardMaterial {
+interface FinishUniforms {
+  plainMap: THREE.IUniform<THREE.Texture>;
+  finish: THREE.IUniform<number>;
+}
+
+function coinMaterial(maps: CoinMaps, uniforms: FinishUniforms): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     map: maps.albedo,
     normalMap: maps.normal,
@@ -91,6 +105,7 @@ function coinMaterial(maps: { albedo: THREE.Texture; normal: THREE.Texture; orm:
     fog: false,
   });
   mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float aEdge;\nvarying float vEdge;\nvarying vec3 vLocal;\nvarying vec3 vRadial;")
       .replace(
@@ -101,7 +116,18 @@ function coinMaterial(maps: { albedo: THREE.Texture; normal: THREE.Texture; orm:
         vRadial = normalMatrix * mat3(instanceMatrix) * vec3(position.x, 0.0, position.z);`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vEdge;\nvarying vec3 vLocal;\nvarying vec3 vRadial;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D plainMap;\nuniform float finish;\nvarying float vEdge;\nvarying vec3 vLocal;\nvarying vec3 vRadial;")
+      .replace(
+        "#include <map_fragment>",
+        `vec3 tint = diffuseColor.rgb;
+        #include <map_fragment>
+        // 按上色方式在银色与彩色之间取舍，colored 是这一点保留颜色的比例
+        vec3 plain = texture2D(plainMap, vMapUv).rgb;
+        float colored = finish > 1.5 ? 1.0 : finish > 0.5 ? plain.g : 0.0;
+        diffuseColor.rgb = mix(tint * pow(plain.r, 2.2) * vec3(1.0, 0.982, 0.952), diffuseColor.rgb, colored);`,
+      )
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(plain.b, roughnessFactor, colored);")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(1.0, metalnessFactor, colored);")
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
@@ -138,8 +164,12 @@ export class CoinMeshes {
   private count = 0;
   private dice = 0;
 
-  constructor(maps: { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }) {
-    const material = coinMaterial(maps);
+  private readonly material: THREE.MeshStandardMaterial;
+  private readonly uniforms: FinishUniforms;
+
+  constructor(maps: CoinMaps) {
+    this.uniforms = { plainMap: { value: maps.plain }, finish: { value: 2 } };
+    const material = (this.material = coinMaterial(maps, this.uniforms));
     this.fine = new THREE.InstancedMesh(coinGeometry(144), material, 12);
     this.coarse = new THREE.InstancedMesh(coinGeometry(48), material, MAX_COINS);
     this.contact = new THREE.InstancedMesh(
@@ -166,6 +196,20 @@ export class CoinMeshes {
     }
     for (let i = 0; i < MAX_COINS + MAX_DICE; i++) this.contact.setColorAt(i, this.tint.setScalar(1));
     this.contact.renderOrder = 1;
+  }
+
+  /** 换成另一款硬币的贴图，并释放旧贴图 */
+  setMaps(maps: CoinMaps): void {
+    const m = this.material;
+    for (const old of [m.map, m.normalMap, m.roughnessMap, this.uniforms.plainMap.value]) old?.dispose();
+    m.map = maps.albedo;
+    m.normalMap = maps.normal;
+    m.roughnessMap = m.metalnessMap = m.aoMap = maps.orm;
+    this.uniforms.plainMap.value = maps.plain;
+  }
+
+  setFinish(finish: Finish): void {
+    this.uniforms.finish.value = FINISHES.indexOf(finish);
   }
 
   setCount(n: number, dice: number): void {

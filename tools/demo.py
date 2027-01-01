@@ -20,6 +20,8 @@ FPS = 60
 VIEW = {"width": 375, "height": 812}
 SCENES = [
     ("按住蓄力，松手抛出", "Hold to charge, release to toss"),
+    ("四款头像硬币", "Four portrait coins"),
+    ("银色、点缀、彩色三种上色", "Silver, accent and color finishes"),
     ("慢动作查看翻转", "Every flip in slow motion"),
     ("硬币和骰子一起投", "Coins and dice in one toss"),
     ("最多 100 枚硬币、30 颗骰子", "Up to 100 coins and 30 dice"),
@@ -86,9 +88,9 @@ def record(index: int) -> None:
     with sync_playwright() as p:
         b = p.chromium.launch(channel="chrome", headless=True, args=["--use-angle=d3d11", "--ignore-gpu-blocklist"])
         page = b.new_context(viewport=VIEW, device_scale_factor=2, locale="zh-CN").new_page()
-        coins, dice = [(1, 0), (1, 0), (6, 3), (100, 30), (3, 2), (20, 6)][index]
-        slow = "true" if index == 1 else "false"
-        page.add_init_script(f"localStorage['coinflip.settings.v1'] ??= JSON.stringify({{coins:{coins},dice:{dice},slow:{slow},hinted:true}})")
+        design, coins, dice = [("deepseek", 1, 0), ("deepseek", 1, 0), ("gemini", 1, 0), ("claude", 1, 0), ("gemini", 6, 3), ("deepseek", 100, 30), ("gpt", 3, 2), ("claude", 20, 6)][index]
+        slow = "true" if index == 3 else "false"
+        page.add_init_script(f"localStorage['coinflip.settings.v1'] ??= JSON.stringify({{design:'{design}',coins:{coins},dice:{dice},slow:{slow},hinted:true}})")
         page.goto("http://127.0.0.1:5195/")
         page.wait_for_selector("body.ready")
         page.wait_for_timeout(1800)  # 等音效合成和画面淡入结束
@@ -134,15 +136,29 @@ def play(index: int, page: Page, wait, tap, toss) -> None:
         wait(0.6)
         toss(0.85, 1.3)
     elif index == 1:
+        wait(0.9)
+        for i in (2, 3, 4):
+            tap("#open-settings", 0.45)
+            tap(f"#set-design button:nth-child({i})", 0.45)
+            page.evaluate("document.querySelector('.scrim').click()")
+            wait(1.25)
+    elif index == 2:
+        wait(0.6)
+        for i in (1, 2, 3):
+            tap("#open-settings", 0.45)
+            tap(f"#set-finish button:nth-child({i})", 0.45)
+            page.evaluate("document.querySelector('.scrim').click()")
+            wait(1.15)
+    elif index == 3:
         wait(0.2)
         toss(0.25, 0.9)
-    elif index == 2:
+    elif index == 4:
         wait(0.4)
         toss(0.7, 1.5)
-    elif index == 3:
+    elif index == 5:
         wait(0.5)
         toss(0.8, 1.6)
-    elif index == 4:
+    elif index == 6:
         wait(0.3)
         tap("#open-settings", 0.8)
         tap("#set-lining button:nth-child(3)", 0.75)

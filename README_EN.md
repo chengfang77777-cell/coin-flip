@@ -4,7 +4,7 @@
 
 **A 3D coin and dice tossing app for Android. Real rigid-body physics, with heads and tails at exactly 1/2 and every die number at exactly 1/6.**
 
-![Version](https://img.shields.io/badge/version-1.3.0-2f5aa8)
+![Version](https://img.shields.io/badge/version-1.4.0-2f5aa8)
 ![Platform](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-0.188-000000?logo=threedotjs)
 ![Rapier](https://img.shields.io/badge/Rapier-0.21-c9772f)
@@ -13,7 +13,7 @@
 
 [简体中文](./README.md) | **English**
 
-<a href="docs/demo.mp4"><img src="docs/images/demo.webp" width="820" alt="Demo: single toss, slow motion, coins with dice, 100 coins, tray colors and languages, statistics"></a>
+<a href="docs/demo.mp4"><img src="docs/images/demo.webp" width="820" alt="Demo: single toss, four coins, three finishes, slow motion, coins with dice, 100 coins, tray colors and languages, statistics"></a>
 
 [▶ Watch the demo (60 fps, with sound)](docs/demo.mp4)
 
@@ -25,7 +25,7 @@
 
 | Feature | Details |
 |---|---|
-| Coins | Toss 1–100 at once. Portrait on heads, dahlia and maple leaves on tails, both in relief |
+| Coins | Toss 1–100 at once. Four designs, DeepSeek, Claude, Gemini and GPT, selectable in Settings |
 | Dice | 0–30, tossed together with coins. Off by default |
 | Strength | Hold the button to charge and release to toss, or swipe up on the scene |
 | Results | Heads and tails counts, each die's number and the total |
@@ -35,6 +35,23 @@
 | Other | Impact sounds and vibration, slow motion, three graphics levels |
 
 The app does not request network access. Toss history stays on the device.
+
+## Coins
+
+![Heads and tails of the four coins](docs/images/coins.webp)
+
+| Design | Heads | Tails |
+|---|---|---|
+| DeepSeek (default) | Blue-haired maid | Whale and waves |
+| Claude | Orange-haired girl | Pixel crab |
+| Gemini | Cat-eared girl with odd eyes | Two paw prints and four-pointed stars |
+| GPT | White-haired girl with dragon horns | White dragon with a pearl |
+
+The portrait side is heads and the “COIN FLIP” side is tails. All designs are in relief on a silver metal field and rim.
+
+![Silver, accent and color finishes](docs/images/finishes.webp)
+
+Three finishes are available in Settings: silver, accent (color only on eyes, ornaments and similar details) and color (default).
 
 ## Fairness
 
@@ -126,7 +143,7 @@ To add a language, add its name to `LANGUAGES` in `web/src/i18n.ts` and supply t
 
 The coin is a fictional commemorative design made for this project. It does not represent the currency of any country or region.
 
-This is a personal project. It is not affiliated with, endorsed by or sponsored by Anthropic.
+This is a personal project, and the characters are personifications. It is not affiliated with, endorsed by or sponsored by DeepSeek, Anthropic, Google or OpenAI. All names belong to their respective owners.
 
 ## License
 

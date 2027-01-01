@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { COIN, trayFor, type Tray } from "../core/spec.ts";
-import { CoinMeshes } from "./coin.ts";
+import { CoinMeshes, type CoinMaps, type Design, type Finish } from "./coin.ts";
 import { DiceMeshes } from "./dice.ts";
 import { TrayModel, type Lining } from "./tray.ts";
 
@@ -37,6 +37,14 @@ interface Framing {
   pitch: number;
 }
 
+const load = (path: string): Promise<THREE.Texture> => new THREE.TextureLoader().loadAsync(path);
+
+async function loadCoin(design: Design): Promise<CoinMaps> {
+  const [albedo, normal, orm, plain] = await Promise.all((["albedo", "normal", "orm", "plain"] as const).map((kind) => load(`coin/${design}/${kind}.webp`)));
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  return { albedo, normal, orm, plain };
+}
+
 const FOV = 26;
 const BACKDROP = new THREE.Color("#cdc6b8");
 
@@ -45,6 +53,7 @@ export class Stage {
   private readonly coins: CoinMeshes;
   private readonly dice = new DiceMeshes();
   private coinCount = 0;
+  private design: Design;
   private readonly probe = new THREE.Vector3();
   private lightIcons: boolean | undefined;
   private readonly scene = new THREE.Scene();
@@ -70,7 +79,8 @@ export class Stage {
   private samples: number[] = [];
   private refresh = 1000 / 60;
 
-  private constructor(canvas: HTMLCanvasElement, maps: Record<"albedo" | "normal" | "orm" | "leather" | "walnut", THREE.Texture>) {
+  private constructor(canvas: HTMLCanvasElement, maps: CoinMaps & Record<"leather" | "walnut", THREE.Texture>, design: Design) {
+    this.design = design;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", stencil: false });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
@@ -80,7 +90,6 @@ export class Stage {
     this.textures = Object.values(maps);
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     for (const t of Object.values(maps)) t.anisotropy = aniso;
-    maps.albedo.colorSpace = THREE.SRGBColorSpace;
     maps.walnut.colorSpace = THREE.SRGBColorSpace;
 
     this.scene.background = BACKDROP;
@@ -105,17 +114,13 @@ export class Stage {
     this.scene.add(this.sun, this.sun.target);
   }
 
-  static async create(canvas: HTMLCanvasElement): Promise<Stage> {
-    const loader = new THREE.TextureLoader();
-    const load = (path: string): Promise<THREE.Texture> => loader.loadAsync(path);
-    const [albedo, normal, orm, leather, walnut] = await Promise.all([
-      load("coin/albedo.webp"),
-      load("coin/normal.webp"),
-      load("coin/orm.webp"),
+  static async create(canvas: HTMLCanvasElement, design: Design): Promise<Stage> {
+    const [coin, leather, walnut] = await Promise.all([
+      loadCoin(design),
       load("tray/leather-normal.webp"),
       load("tray/walnut.webp"),
     ]);
-    return new Stage(canvas, { albedo, normal, orm, leather, walnut });
+    return new Stage(canvas, { ...coin, leather, walnut }, design);
   }
 
   /** 摄影棚环境：头顶大柔光箱 + 两侧灯条，金属才有明暗分界 */
@@ -192,6 +197,26 @@ export class Stage {
 
   setLining(lining: Lining): void {
     this.tray.setLining(lining);
+  }
+
+  /** 换一款硬币。贴图全部传到显卡后才切换，期间画面保持原样 */
+  async setDesign(design: Design): Promise<void> {
+    this.design = design;
+    const maps = await loadCoin(design);
+    if (this.design !== design) {
+      // 加载期间又选了另一款
+      for (const t of Object.values(maps)) t.dispose();
+      return;
+    }
+    for (const t of Object.values(maps)) {
+      t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      this.renderer.initTexture(t);
+    }
+    this.coins.setMaps(maps);
+  }
+
+  setFinish(finish: Finish): void {
+    this.coins.setFinish(finish);
   }
 
   setPose(pose: Float32Array): void {

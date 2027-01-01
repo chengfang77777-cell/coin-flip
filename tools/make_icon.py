@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-COIN = ROOT / "web" / "public" / "coin"
+COIN = ROOT / "web" / "public" / "coin" / "deepseek"
 S = 1024
 alb = np.asarray(Image.open(COIN / "albedo.webp").convert("RGB"), float)[:S, :S] / 255
 nor = np.asarray(Image.open(COIN / "normal.webp").convert("RGB"), float)[:S, :S] / 255 * 2 - 1

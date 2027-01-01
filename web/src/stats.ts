@@ -1,4 +1,5 @@
 import { systemLang, type Lang } from "./i18n.ts";
+import type { Design, Finish } from "./scene/coin.ts";
 import type { Lining } from "./scene/tray.ts";
 
 const KEY = "coinflip.stats.v1";
@@ -88,6 +89,8 @@ export class Stats {
 export interface Settings {
   coins: number;
   dice: number;
+  design: Design;
+  finish: Finish;
   lining: Lining;
   language: Lang;
   sound: boolean;
@@ -98,5 +101,5 @@ export interface Settings {
 }
 
 export const loadSettings = (): Settings =>
-  read<Settings>(SETTINGS_KEY, { coins: 1, dice: 0, lining: "ink", language: systemLang(), sound: true, haptics: true, slow: false, quality: "auto", hinted: false });
+  read<Settings>(SETTINGS_KEY, { coins: 1, dice: 0, design: "deepseek", finish: "color", lining: "ink", language: systemLang(), sound: true, haptics: true, slow: false, quality: "auto", hinted: false });
 export const saveSettings = (s: Settings): void => write(SETTINGS_KEY, s);

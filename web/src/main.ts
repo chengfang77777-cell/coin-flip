@@ -1,7 +1,8 @@
 import { fairBits } from "./core/rng.ts";
 import { Game, type Phase } from "./game.ts";
 import { LANGUAGES, setLang, systemLang, t, type Lang } from "./i18n.ts";
-import { Stage, type Quality } from "./scene/stage.ts";
+import { DESIGNS, FINISHES, type Design } from "./scene/coin.ts";
+import { Stage } from "./scene/stage.ts";
 import { LININGS, type Lining } from "./scene/tray.ts";
 import { loadSettings, saveSettings, Stats } from "./stats.ts";
 import { Amounts } from "./ui/amounts.ts";
@@ -11,6 +12,8 @@ import { renderStats } from "./ui/statsView.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const settings = loadSettings();
+if (!(settings.design in DESIGNS)) settings.design = "deepseek";
+if (!FINISHES.includes(settings.finish)) settings.finish = "color";
 if (!(settings.lining in LININGS)) settings.lining = "ink";
 if (!(settings.language in LANGUAGES)) settings.language = systemLang();
 setLang(settings.language);
@@ -28,7 +31,7 @@ function fatal(message: string): void {
 async function boot(): Promise<void> {
   let stage: Stage;
   try {
-    stage = await Stage.create(canvas);
+    stage = await Stage.create(canvas, settings.design);
   } catch {
     fatal(t.noStage);
     return;
@@ -94,6 +97,7 @@ async function boot(): Promise<void> {
   game.slow = settings.slow;
   stage.setQuality(settings.quality);
   layout();
+  stage.setFinish(settings.finish);
   stage.setLining(settings.lining);
   game.setItems(settings.coins, settings.dice, true);
   window.addEventListener("resize", layout);
@@ -168,31 +172,56 @@ async function boot(): Promise<void> {
   toggle("set-sound", "sound", (on) => (game.audio.enabled = on));
   toggle("set-haptics", "haptics", (on) => (game.haptics.enabled = on));
   toggle("set-slow", "slow", (on) => (game.slow = on));
-  const options = [...$("set-quality").querySelectorAll<HTMLButtonElement>("button")];
-  const drawQuality = (): void => {
-    for (const b of options) {
-      const on = b.dataset.v === settings.quality;
-      b.setAttribute("aria-checked", String(on));
-      b.tabIndex = on ? 0 : -1;
+  const segment = <K extends "quality" | "finish">(id: string, key: K, apply: (v: (typeof settings)[K]) => void): void => {
+    const options = [...$(id).querySelectorAll<HTMLButtonElement>("button")];
+    const draw = (): void => {
+      for (const b of options) {
+        const on = b.dataset.v === settings[key];
+        b.setAttribute("aria-checked", String(on));
+        b.tabIndex = on ? 0 : -1;
+      }
+    };
+    for (const [i, b] of options.entries()) {
+      b.addEventListener("click", () => {
+        settings[key] = b.dataset.v as (typeof settings)[K];
+        saveSettings(settings);
+        draw();
+        apply(settings[key]);
+        game.wake();
+      });
+      b.addEventListener("keydown", (e) => {
+        const move = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!move) return;
+        const next = options[(i + move + options.length) % options.length];
+        next.focus();
+        next.click();
+      });
     }
+    draw();
   };
-  for (const [i, b] of options.entries()) {
+  segment("set-quality", "quality", (q) => stage.setQuality(q));
+  segment("set-finish", "finish", (f) => stage.setFinish(f));
+
+  const designs = (Object.keys(DESIGNS) as Design[]).map((key) => {
+    const b = document.createElement("button");
+    b.setAttribute("role", "radio");
+    b.ariaLabel = DESIGNS[key];
+    b.style.backgroundImage = `url(coin/${key}/thumb.webp)`;
     b.addEventListener("click", () => {
-      settings.quality = b.dataset.v as Quality;
+      settings.design = key;
       saveSettings(settings);
-      drawQuality();
-      stage.setQuality(settings.quality);
-      game.wake();
+      drawDesign();
+      game.haptics.tick();
+      void stage.setDesign(key).then(() => game.wake());
     });
-    b.addEventListener("keydown", (e) => {
-      const move = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (!move) return;
-      const next = options[(i + move + options.length) % options.length];
-      next.focus();
-      next.click();
-    });
-  }
-  drawQuality();
+    return { key, b };
+  });
+  const drawDesign = (): void => {
+    for (const { key, b } of designs) b.setAttribute("aria-checked", String(key === settings.design));
+    $("design-name").textContent = DESIGNS[settings.design];
+  };
+  $("set-design").append(...designs.map(({ b }) => b));
+  drawDesign();
 
   const swatches = (Object.keys(LININGS) as Lining[]).map((key) => {
     const b = document.createElement("button");
