@@ -4,7 +4,7 @@
 
 **Android 3D 掷硬币与掷骰子应用。真实刚体物理，硬币正反面概率各为 1/2，骰子每个点数概率各为 1/6。**
 
-![Version](https://img.shields.io/badge/version-1.5.0-2f5aa8)
+![Version](https://img.shields.io/badge/version-1.5.1-2f5aa8)
 ![Platform](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-0.188-000000?logo=threedotjs)
 ![Rapier](https://img.shields.io/badge/Rapier-0.21-c9772f)

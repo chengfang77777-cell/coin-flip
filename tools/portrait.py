@@ -140,10 +140,14 @@ def relief(name: str) -> tuple[F, F, F, F, F]:
     hsv = cv2.cvtColor(cv2.bilateralFilter(c.rgb, 9, 30, 5).astype(np.float32) / 255, cv2.COLOR_RGB2HSV)
     hsv[..., 1] = np.clip(hsv[..., 1] * who.vivid, 0, 1)
     hsv[..., 2] = np.clip(hsv[..., 2], 0, 1) ** who.gamma
+    tint = np.ones((N, N, 3))
     for layer in who.layers:
+        if layer.sheen:
+            pale = np.clip((0.42 - hsv[..., 1]) / 0.25, 0, 1) * np.clip((hsv[..., 2] - 0.75) / 0.15, 0, 1) * c.mask(layer)
+            tint = 1 - 0.6 * ndi.gaussian_filter(pale, 1.5)[..., None] * (1 - np.array(layer.sheen))
         if layer.eye:
             hsv[..., 2] = np.where(c.mask(layer), np.clip(hsv[..., 2] * 1.25, 0, 1), hsv[..., 2])
-    color = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB).astype(float)
+    color = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB).astype(float) * tint
     if lift.any():
         # 大块明暗压向亮处，细节的明暗略加强；越亮的地方颜色越淡
         # 背光的白色在插画里偏青，补回红色才是白的

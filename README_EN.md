@@ -4,7 +4,7 @@
 
 **A 3D coin and dice tossing app for Android. Real rigid-body physics, with heads and tails at exactly 1/2 and every die number at exactly 1/6.**
 
-![Version](https://img.shields.io/badge/version-1.5.0-2f5aa8)
+![Version](https://img.shields.io/badge/version-1.5.1-2f5aa8)
 ![Platform](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-0.188-000000?logo=threedotjs)
 ![Rapier](https://img.shields.io/badge/Rapier-0.21-c9772f)
