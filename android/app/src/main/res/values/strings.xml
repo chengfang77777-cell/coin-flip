@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Coin Flip</string>
+    <string name="webview_missing">3D graphics could not start. Update Android System WebView in your app store, then reopen the app.</string>
+</resources>

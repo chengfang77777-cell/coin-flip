@@ -1,0 +1,27 @@
+# 依赖与构建产物
+node_modules/
+web/dist/
+dist/
+build/
+.gradle/
+.kotlin/
+*.apk
+
+# 本机配置与签名证书
+local.properties
+android/local.env
+keys/
+*.jks
+*.keystore
+keystore.properties
+.env*
+
+# 截图、录制中间文件
+assets/preview/
+__pycache__/
+
+# 原插画和旧版素材，只留本机
+assets/source/
+assets/quarter/
+tools/bake_coin.py
+local/

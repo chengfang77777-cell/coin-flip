@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">掷硬币</string>
+    <string name="webview_missing">无法启动 3D 画面。请在应用商店更新“Android System WebView”后重新打开。</string>
+</resources>

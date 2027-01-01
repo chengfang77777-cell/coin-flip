@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#cdc6b8">
+<title>掷硬币</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+
+<header class="top">
+  <button class="chip" id="open-stats" aria-label="查看统计" data-t-label="openStats">
+    <span class="chip-label" data-t="total">累计</span><span id="total"></span><span class="ratio" id="total-ratio"></span>
+  </button>
+  <button class="chip icon" id="open-settings" aria-label="设置" data-t-label="settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
+  </button>
+</header>
+
+<main class="panel" id="panel">
+  <div class="result" id="result" aria-live="polite">
+    <div class="headline" id="headline"></div>
+    <div class="split" id="split" hidden><i class="h"></i><i class="t"></i></div>
+    <div class="dice-line" id="dice-line" hidden></div>
+  </div>
+  <div class="steppers">
+    <div class="stepper" role="group" aria-label="硬币数量" data-t-label="coinAmount">
+      <button id="coins-minus" aria-label="减少一枚硬币" data-t-label="coinLess"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button id="coins" class="amount" aria-haspopup="dialog"><b>1</b><span>枚硬币</span></button>
+      <button id="coins-plus" aria-label="增加一枚硬币" data-t-label="coinMore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+    </div>
+    <div class="stepper" role="group" aria-label="骰子数量" data-t-label="diceAmount">
+      <button id="dice-minus" aria-label="减少一颗骰子" data-t-label="diceLess"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button id="dice" class="amount" aria-haspopup="dialog"><b>0</b><span>颗骰子</span></button>
+      <button id="dice-plus" aria-label="增加一颗骰子" data-t-label="diceMore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+    </div>
+  </div>
+  <button class="toss" id="toss"><i class="charge" id="charge"></i><span id="toss-label">投掷</span></button>
+</main>
+
+<div class="scrim" id="scrim"></div>
+
+<section class="sheet" id="sheet-count" role="dialog" aria-modal="true" aria-labelledby="t-count" inert>
+  <div class="grip"></div>
+  <h2 id="t-count">硬币数量</h2>
+  <div class="entry"><output id="entry">1</output><span id="entry-note">1–100 枚</span></div>
+  <div class="presets" id="presets"></div>
+  <div class="keys" id="keys"></div>
+</section>
+
+<section class="sheet" id="sheet-stats" role="dialog" aria-modal="true" aria-labelledby="t-stats" inert>
+  <div class="grip"></div>
+  <h2 id="t-stats" data-t="stats">统计</h2>
+  <div class="scroll" id="stats-body"></div>
+</section>
+
+<section class="sheet" id="sheet-settings" role="dialog" aria-modal="true" aria-labelledby="t-settings" inert>
+  <div class="grip"></div>
+  <h2 id="t-settings" data-t="settings">设置</h2>
+  <div class="scroll">
+    <div class="row"><span data-t="language">语言</span><div class="segment" role="radiogroup" aria-label="语言" data-t-label="language" id="set-language"></div></div>
+    <label class="row"><span data-t="sound">声音</span><input type="checkbox" role="switch" id="set-sound"></label>
+    <label class="row"><span data-t="haptics">震动</span><input type="checkbox" role="switch" id="set-haptics"></label>
+    <label class="row"><span><span data-t="slow">慢动作</span><small data-t="slowNote">以 30% 的速度播放翻转过程</small></span><input type="checkbox" role="switch" id="set-slow"></label>
+    <div class="row"><span data-t="quality">画质</span>
+      <div class="segment" role="radiogroup" aria-label="画质" data-t-label="quality" id="set-quality">
+        <button role="radio" data-v="auto" data-t="auto">自动</button><button role="radio" data-v="high" data-t="high">高</button><button role="radio" data-v="low" data-t="low">省电</button>
+      </div>
+    </div>
+    <div class="row"><span data-t="lining">底盘颜色</span><div class="swatches" role="radiogroup" aria-label="底盘颜色" data-t-label="lining" id="set-lining"></div></div>
+    <h3 data-t="fairTitle">概率说明</h3>
+    <p data-t="fair1">松手后，系统的加密级随机数发生器为每枚硬币决定离手前是否多翻半圈，为每颗骰子从立方体的 24 种朝向里等概率选一种。之后的飞行、碰撞和落定由刚体物理计算，中途不修改结果。</p>
+    <p data-t="fair2">这一步与力度、起手面和物理过程无关，因此硬币正反面的概率各为 1/2，骰子每个点数的概率各为 1/6。短期内数量不相等属于正常波动。</p>
+    <p data-t="fair3">人物头像一面为正面，大丽花一面为反面。</p>
+    <h3 data-t="testTitle">随机源检测</h3>
+    <p data-t="testNote">用投掷时的同一个随机源连续生成 1,000,000 个结果，检查正反比例。不计入统计。</p>
+    <button class="secondary" id="selftest" data-t="testStart">开始检测</button>
+    <p class="verdict" id="verdict" aria-live="polite"></p>
+  </div>
+</section>
+
+<div class="fatal" id="fatal" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
