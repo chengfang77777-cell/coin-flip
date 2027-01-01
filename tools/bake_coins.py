@@ -1,6 +1,6 @@
-"""硬币贴图：bake_coins.py [人物…]。正面是人物头像（见 portrait.py），反面是各自的标志图案，由代码造型。
+"""硬币贴图：bake_coins.py [人物…]。正面是人物头像（见 portrait.py），反面是各自的标志图案。
 
-claude 像素小螃蟹，deepseek 小鲸鱼与海浪，gemini 一对猫爪与星星，gpt 白龙戏珠。
+claude 像素小螃蟹和 gemini 一对猫爪由代码造型；deepseek 小鲸鱼来自三维模型（见 whale.py）；gpt 白龙来自插画（见 portrait.py）。
 画布以硬币圆心为原点、半径为 1，x 向右、y 向上。每款输出 2048×1088 的图集：
 上方 1024 行左半正面、右半反面，底部 64 行是币边滚字；另有一张设置页用的缩略图。
 """
@@ -15,7 +15,6 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as ndi
-from scipy.spatial import cKDTree
 
 F = NDArray[np.float32]
 XY = tuple[float, float]
@@ -125,9 +124,14 @@ class Relief:
         view[:] = np.where(inside > 0, view * (1 - inside) + z * inside, view)
 
 
-def polar(radius: float, deg: float) -> tuple[float, float]:
-    t = np.deg2rad(deg)
-    return float(radius * np.sin(t)), float(radius * np.cos(t))
+def artwork(name: str) -> Relief:
+    """读取由插画或三维模型做好的浮雕"""
+    r = Relief()
+    r.h = np.asarray(Image.open(PORTRAIT / f"{name}.png"), np.float32) / 65535 * RANGE
+    ink = np.asarray(Image.open(PORTRAIT / f"{name}-ink.png"), np.float32) / 255
+    r.tone, r.paint, r.key = ink[..., 0], ink[..., 1], ink[..., 2]
+    r.color = np.asarray(Image.open(PORTRAIT / f"{name}-color.webp").convert("RGB"), np.float32) / 255
+    return r
 
 
 MAPLE = [(0.0, 1.0), (0.09, 0.80), (0.20, 0.85), (0.155, 0.57), (0.20, 0.53), (0.36, 0.72), (0.42, 0.62), (0.63, 0.67), (0.56, 0.50), (0.66, 0.42), (0.43, 0.25), (0.47, 0.13), (0.20, 0.12), (0.02, 0.07)]
@@ -167,35 +171,6 @@ def dist(mask: F) -> F:
     return out
 
 
-def tube(points: list[XY], widths: list[float], open_steps: int = 40) -> tuple[F, F, F, F]:
-    """沿开放曲线的一根管子，宽度随曲线变化。返回内部距离、沿线位置 0~1、横向位置 -1~1（左正右负）、沿线长度"""
-    p = np.array([points[0], *points, points[-1]], float)
-    w = np.array([widths[0], *widths, widths[-1]], float)
-    t = np.linspace(0, 1, open_steps, endpoint=False)[:, None]
-    rows, ws = [], []
-    for i in range(1, len(p) - 2):
-        a, b, c, d = p[i - 1], p[i], p[i + 1], p[i + 2]
-        rows.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t**2 + (3 * b - a - 3 * c + d) * t**3))
-        ws.append(w[i] * (1 - t[:, 0]) + w[i + 1] * t[:, 0])
-    line, width = np.concatenate(rows), np.concatenate(ws)
-    pad = width.max() + 0.01
-    hit = ((X > line[:, 0].min() - pad) & (X < line[:, 0].max() + pad) & (Y > line[:, 1].min() - pad) & (Y < line[:, 1].max() + pad)).astype(np.float32)
-    box = bounds(hit)
-    gx, gy = X[box], Y[box]
-    near, idx = cKDTree(line).query(np.stack([gx.ravel(), gy.ravel()], 1), workers=2)
-    near, idx = near.reshape(gx.shape), idx.reshape(gx.shape)
-    tang = np.gradient(line, axis=0)
-    tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-9
-    side = np.sign(tang[idx, 0] * (gy - line[idx, 1]) - tang[idx, 1] * (gx - line[idx, 0]))
-    step = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
-    out = [np.zeros((N, N), np.float32) for _ in range(4)]
-    out[0][box] = np.clip(width[idx] - near, 0, None) * N / 2
-    out[1][box] = idx / (len(line) - 1)
-    out[2][box] = side * np.clip(near / np.maximum(width[idx], 1e-4), 0, 1)
-    out[3][box] = step[idx]
-    return out[0], out[1], out[2], out[3]
-
-
 def soft(d: F) -> F:
     """由内部距离得到带抗锯齿的遮罩"""
     return np.clip(d / 2, 0, 1)
@@ -220,12 +195,6 @@ def move(points: list[XY], x: float, y: float, size: float = 1.0, turn: float = 
     """缩放、顺时针转 turn 度、再平移"""
     t = np.deg2rad(turn)
     return [(float(x + size * (u * np.cos(t) + v * np.sin(t))), float(y + size * (-u * np.sin(t) + v * np.cos(t)))) for u, v in points]
-
-
-def stroke(points: list[XY], width: float) -> F:
-    im = Image.new("L", (N, N), 0)
-    ImageDraw.Draw(im).line([((x + 1) / 2 * N, (1 - y) / 2 * N) for x, y in points], fill=255, width=round(width * N / 2), joint="curve")
-    return np.asarray(im, np.float32) / 255
 
 
 def ellipse(x: float, y: float, a: float, b: float, turn: float = 0.0) -> list[XY]:
@@ -314,53 +283,8 @@ def claude() -> Relief:
 
 
 def deepseek() -> Relief:
-    """跃出海面的小鲸鱼"""
-    r = Relief()
-    navy, blue, sky, foam = rgb("1D2F86"), rgb("2E55C8"), rgb("58B7E8"), rgb("BFE9F7")
-    # 远处两层海浪
-    def sea(level: float, swell: float, shift: float, base: float, color: F) -> None:
-        line = level + swell * np.abs(np.sin((X * 5.2 + shift) * np.pi / 2)) ** 1.4 * -1 + swell
-        depth = (line - Y) * N / 2
-        a = np.clip(depth / 2, 0, 1)
-        crest = np.exp(-(((depth - 9) / 7) ** 2))
-        ripple = np.exp(-((((depth - 46) % 52) - 26) / 4.0) ** 2) * np.clip(1 - depth / 200, 0, 1)
-        r.put(a, base + 7 * round_up(np.clip(depth, 0, None), 40) + 5 * crest - 3 * ripple, mix(color, foam, crest * 1.2), 0.95, key=0)
-
-    sea(-0.30, 0.075, 0.0, 3, sky)
-    # 尾鳍、身体、肚皮、胸鳍
-    flukes = smooth([(0.455, 0.20), (0.36, 0.25), (0.25, 0.37), (0.235, 0.47), (0.35, 0.44), (0.455, 0.37), (0.50, 0.33), (0.56, 0.38), (0.67, 0.43), (0.765, 0.40), (0.71, 0.31), (0.60, 0.23), (0.53, 0.19)])
-    d = dist(polygon(flukes))
-    r.put(soft(d), 12 + 11 * round_up(d, 46), navy)
-    body = smooth([(-0.62, -0.02), (-0.60, 0.15), (-0.47, 0.285), (-0.25, 0.335), (0.0, 0.29), (0.20, 0.17), (0.34, 0.08), (0.43, 0.12), (0.45, 0.24), (0.535, 0.235), (0.56, 0.08), (0.49, -0.10), (0.34, -0.26), (0.10, -0.38),
-                   (-0.20, -0.41), (-0.46, -0.34), (-0.59, -0.19)])
-    shape = polygon(body)
-    d = dist(shape)
-    r.put(soft(d), 10 + 26 * round_up(d, 250), mix(blue, navy, (Y + 0.05) / 0.30))
-    belly = polygon(smooth([(-0.66, -0.07), (-0.45, -0.10), (-0.20, -0.135), (0.05, -0.15), (0.27, -0.13), (0.42, -0.06), (0.46, -0.30), (0.10, -0.50), (-0.30, -0.50), (-0.66, -0.36)])) * shape
-    db = dist(belly)
-    grooves = np.exp(-(((((Y + 0.10 - 0.16 * X**2) * 1.0) % 0.052 - 0.026) / 0.0065) ** 2)) * np.clip(db / 14, 0, 1)
-    r.put(soft(db), 9 + 26 * round_up(d, 250) + 2 * round_up(db, 10) - 5 * grooves, None, tone=0.30 * grooves)
-    fin = smooth([(-0.13, -0.10), (-0.02, -0.12), (0.05, -0.20), (0.13, -0.36), (0.15, -0.46), (0.05, -0.43), (-0.06, -0.34), (-0.14, -0.22)])
-    d = dist(polygon(fin))
-    r.put(soft(d), 33 + 9 * round_up(d, 44), blue)
-    # 眼睛和嘴角
-    d = dist(polygon(ellipse(-0.385, 0.030, 0.040, 0.050)))
-    r.put(soft(d), 41, rgb("10183F"), tone=0.9)
-    r.put(soft(dist(polygon(ellipse(-0.372, 0.050, 0.014, 0.016)))), 46)
-    blush = ndi.gaussian_filter(polygon(ellipse(-0.30, -0.035, 0.050, 0.024)), 7)
-    r.color = mix(r.color, rgb("F58FA8"), blush * 0.9)
-    # 喷出的水柱：两股向外卷，加几滴水珠
-    for s in (-1, 1):
-        jet = smooth([(-0.25, 0.35), (-0.25 + s * 0.015, 0.45), (-0.25 + s * 0.065, 0.525), (-0.25 + s * 0.14, 0.53), (-0.25 + s * 0.185, 0.475), (-0.25 + s * 0.165, 0.43), (-0.25 + s * 0.145, 0.455), (-0.25 + s * 0.13, 0.485),
-                      (-0.25 + s * 0.085, 0.475), (-0.25 + s * 0.05, 0.42), (-0.25 + s * 0.035, 0.35)])
-        d = dist(polygon(jet))
-        r.put(soft(d), 9 + 11 * round_up(d, 22), sky)
-    for x, y, k in ((-0.25, 0.605, 0.026), (-0.475, 0.405, 0.020), (-0.025, 0.415, 0.020)):
-        d = dist(polygon(ellipse(x, y, k, k * 1.25)))
-        r.put(soft(d), 6 + 11 * round_up(d, 22), sky)
-    sea(-0.47, 0.070, 0.55, 30, blue)
-    sea(-0.64, 0.060, 0.15, 36, navy)
-    return r
+    """浮在海面喷水的小鲸鱼，由三维模型渲染而来，见 whale.py"""
+    return artwork("whale")
 
 
 def paw(r: Relief, x: float, y: float, size: float, turn: float, base: float, color: F) -> None:
@@ -389,137 +313,17 @@ def gemini() -> Relief:
     return r
 
 
-def cloud(r: Relief, x: float, y: float, size: float, base: float, color: F) -> None:
-    """祥云：几个带卷纹的圆叠成一朵"""
-    for u, v, k in ((-0.95, -0.08, 0.36), (0.95, -0.10, 0.34), (-0.42, 0.10, 0.50), (0.48, 0.06, 0.46), (0.05, 0.26, 0.56)):
-        cx, cy, radius = x + u * size, y + v * size, k * size
-        d = dist(polygon(ellipse(cx, cy, radius, radius)))
-        rr = np.hypot(X - cx, Y - cy) / radius
-        curl = np.cos(2 * np.pi * (rr * 2.1) - np.arctan2(Y - cy, X - cx)) * np.clip(1.15 - rr, 0, 1)
-        r.put(soft(d), base + 6 * round_up(d, 18) - 2.5 * curl, mix(color, rgb("FFFFFF"), 0.35 - 0.35 * curl), 0.94, key=0)
-
-
 def gpt() -> Relief:
-    """白龙戏珠：龙身绕成一圈，背后是靛蓝夜空"""
-    r = Relief()
-    white, shade, lilac, violet, night = rgb("FFFDFF"), rgb("B9B4E2"), rgb("CDB2F5"), rgb("8456D6"), rgb("2B2D72")
-    d = dist(polygon(ellipse(0.0, -0.085, 0.680, 0.680)))
-    far = np.hypot(X, Y + 0.085)
-    r.put(soft(d), 2 + 2 * np.clip(d / 8, 0, 1), mix(rgb("4A49A8"), night, far / 0.62), 0.95, key=0)
-    for x, y, k in ((-0.45, 0.20, 0.030), (0.42, 0.33, 0.024), (-0.52, 0.02, 0.018), (0.20, 0.44, 0.016), (-0.17, -0.02, 0.016), (0.20, -0.36, 0.018), (-0.28, -0.30, 0.020)):
-        star(r, x, y, k * 1.7, 4, lilac)
-        r.key *= 1 - polygon(ellipse(x, y, k * 2, k * 2))
-    cloud(r, -0.47, -0.50, 0.145, 4, lilac)
-    cloud(r, 0.49, -0.47, 0.135, 4, lilac)
-
-    def part(shape: list[XY], base: float, rise: float, reach: float, color: F, tone: float = 0.0) -> F:
-        d = dist(polygon(shape))
-        r.put(soft(d), base + rise * round_up(d, reach), color, 0.95, tone)
-        return d
-
-    def tuft(points: list[XY], width: float, base: float, color: F, key: float = 1.0) -> None:
-        """一缕鬃毛：根部粗、尖端细，中间有一道棱"""
-        d, t, u, _ = tube(points, [width * 0.7, width, width * 0.62, 0.002][: len(points)] if len(points) == 4 else [width, width * 0.75, 0.002], 24)
-        r.put(soft(d), base + 8 * np.sqrt(np.clip(1 - u**2, 0, 1)), mix(color, white, 0.55 * np.clip(u, 0, 1)), 0.95, key=key)
-
-    # 龙身中线：从颈部绕一圈到尾尖
-    spine = [(0.02, 0.17), (0.24, 0.235), (0.445, 0.12), (0.520, -0.12), (0.43, -0.39), (0.18, -0.565), (-0.13, -0.580), (-0.39, -0.42), (-0.505, -0.17), (-0.43, 0.03), (-0.30, 0.045)]
-    widths = [0.118, 0.122, 0.118, 0.112, 0.104, 0.094, 0.082, 0.066, 0.046, 0.024, 0.004]
-    line = np.array(smooth(spine, 30)[: 30 * (len(spine) - 1)])
-    girth = np.interp(np.linspace(0, len(spine) - 1, len(line)), range(len(spine)), widths)
-    # 背鬃：沿外侧一路向尾部倒伏
-    i = 26
-    while i < len(line) - 14:
-        tang = line[i + 2] - line[i - 2]
-        tang /= np.linalg.norm(tang)
-        out = np.array([-tang[1], tang[0]])
-        if out @ (line[i] - np.array([0.0, -0.17])) < 0:
-            out = -out
-        k = girth[i]
-        root = line[i] + out * k * 0.62
-        tip = root + out * (0.035 + k * 0.62) + tang * (0.05 + k * 0.95)
-        mid = root + out * (0.030 + k * 0.58) + tang * k * 0.25
-        tuft([tuple(root), tuple(mid), tuple(tip)], 0.012 + k * 0.20, 9, violet if (i // 9) % 2 else lilac)
-        i += max(6, round(5 + k * 62))
-    # 尾尖的毛
-    for end in ((-0.19, 0.115), (-0.165, 0.045), (-0.20, -0.025)):
-        tuft([(-0.345, 0.042), (-0.27, 0.05 + (end[1] - 0.045) * 0.7), end], 0.022, 10, violet)
-    # 后爪
-    for toe in ((-0.335, -0.215), (-0.27, -0.215), (-0.215, -0.255)):
-        d, t, u, _ = tube([(-0.335, -0.40), (-0.285, -0.305), toe], [0.034, 0.024, 0.004], 24)
-        r.put(soft(d), 9 + 11 * np.sqrt(np.clip(1 - u**2, 0, 1)), mix(white, violet, (t - 0.72) / 0.25), 0.95)
-    d, t, u, along = tube(spine, widths)
-    belly = u < -0.30  # 内侧是腹甲
-    w = np.interp(t, np.linspace(0, 1, len(widths)), widths).astype(np.float32)
-    pitch = 0.016 + w * 0.26
-    lanes = (u + 0.30) * 4.2
-    lane = np.floor(lanes)
-    cell = along / pitch + 0.5 * (lane % 2)
-    scale = np.clip(1 - np.hypot((cell - np.floor(cell) - 0.10) / 0.95, (lanes - lane - 0.5) * 1.5), 0, 1) ** 0.5
-    plate = np.abs(((along / (pitch * 1.25)) % 1.0) - 0.5) * 2
-    z = 11 + 26 * (w / 0.122) ** 0.8 * np.sqrt(np.clip(1 - u**2, 0, 1)) + np.where(belly, -4 * (plate > 0.80), 4.5 * scale)
-    tint = np.where(belly, 0.20 + 0.55 * (plate > 0.80), 0.10 + 0.62 * (1 - scale)) + 0.30 * np.clip(np.abs(u) - 0.6, 0, 1)
-    r.put(soft(d), z, mix(white, shade, tint), 0.95)
-    # 前爪托着龙珠
-    pearl = (0.095, -0.215)
-    d = part(ellipse(*pearl, 0.108, 0.108), 12, 26, 108, mix(violet, rgb("F4E6FF"), np.exp(-(((X - 0.060) / 0.05) ** 2 + ((Y + 0.175) / 0.05) ** 2))))
-    for s in ((0.02, -0.075, 0.018), (0.145, -0.065, 0.018), (0.085, -0.035, 0.022)):  # 珠上的火焰
-        tuft([(pearl[0] + (s[0] - 0.085) * 0.7, -0.125), (s[0] + 0.012, -0.095), (s[0], s[1] + 0.02)], s[2], 11, lilac)
-    d, t, u, _ = tube([(0.47, -0.03), (0.37, -0.075), (0.305, -0.165), (0.235, -0.200)], [0.060, 0.050, 0.036, 0.030], 30)
-    r.put(soft(d), 20 + 15 * np.sqrt(np.clip(1 - u**2, 0, 1)), mix(white, shade, 0.10 + 0.5 * np.abs(u) ** 3), 0.95)
-    for path in ([(0.245, -0.185), (0.190, -0.125), (0.135, -0.140)], [(0.240, -0.200), (0.175, -0.190), (0.120, -0.215)], [(0.245, -0.215), (0.195, -0.265), (0.140, -0.280)]):
-        d, t, u, _ = tube(path, [0.026, 0.021, 0.003], 24)
-        r.put(soft(d), 37 + 8 * np.sqrt(np.clip(1 - u**2, 0, 1)), mix(white, violet, (t - 0.66) / 0.25), 0.95)
-
-    # 头部：侧脸朝左。坐标是以头为中心的局部坐标
-    def at(points: list[XY]) -> list[XY]:
-        return move(points, -0.135, 0.150, 0.335, 4)
-
-    # 脑后的鬃毛，分三层
-    for k, (root, mid, tip, width) in enumerate((((0.60, -0.30), (0.92, -0.62), (0.80, -1.02), 0.046), ((0.68, -0.10), (1.12, -0.38), (1.20, -0.82), 0.050), ((0.72, 0.12), (1.25, -0.02), (1.52, -0.36), 0.052), ((0.66, 0.30), (1.22, 0.34), (1.62, 0.06), 0.052),
-                                                ((0.56, 0.46), (1.08, 0.66), (1.55, 0.50), 0.048), ((0.64, 0.00), (1.00, -0.14), (1.18, -0.46), 0.044), ((0.62, 0.22), (1.02, 0.20), (1.34, -0.04), 0.044), ((0.50, 0.40), (0.88, 0.50), (1.22, 0.36), 0.040))):
-        tuft(at([root, mid, tip]), width, 34 + k * 0.8, violet if k % 3 == 0 else lilac)
-    # 两只角，颜色和她头上的一样
-    for dx, dy, base in ((0.30, -0.10, 33), (-0.04, 0.02, 42)):
-        for path, ws in (([(0.40, 0.44), (0.62, 0.78), (0.98, 1.02), (1.30, 1.06)], [0.034, 0.030, 0.021, 0.004]), ([(0.68, 0.82), (0.70, 1.04), (0.84, 1.24)], [0.022, 0.017, 0.003])):
-            d, t, u, along = tube(at([(x + dx, y + dy) for x, y in path]), ws, 30)
-            bands = 0.5 + 0.5 * np.cos(along * 260)
-            r.put(soft(d), base + 9 * np.sqrt(np.clip(1 - u**2, 0, 1)) - 2 * bands, mix(mix(rgb("F0A596"), rgb("6A64B8"), t * 1.5), rgb("3D3F86"), 0.5 * bands * np.clip(t * 2, 0, 1)), 0.95)
-    # 下颌、口腔、舌头
-    part(at(smooth([(0.45, -0.18), (0.10, -0.24), (-0.30, -0.30), (-0.66, -0.27), (-0.80, -0.34), (-0.74, -0.47), (-0.42, -0.52), (0.02, -0.50), (0.42, -0.42), (0.66, -0.30)])), 32, 11, 40, mix(white, shade, (0.045 - Y) * 9))
-    part(at([(0.34, -0.06), (-0.20, -0.02), (-0.82, 0.02), (-0.74, -0.24), (-0.30, -0.33), (0.12, -0.28), (0.36, -0.20)]), 29, 2, 10, rgb("8E2B4A"), 0.45)
-    part(at(smooth([(0.20, -0.17), (-0.20, -0.17), (-0.50, -0.14), (-0.66, -0.19), (-0.46, -0.25), (-0.10, -0.27)])), 32, 5, 16, rgb("F27E96"))
-    # 上颌到头顶
-    skull = at(smooth([(0.86, 0.10), (0.74, 0.40), (0.44, 0.54), (0.16, 0.48), (-0.04, 0.34), (-0.34, 0.25), (-0.58, 0.27), (-0.78, 0.36), (-0.97, 0.28), (-1.04, 0.10), (-0.94, -0.04), (-0.66, -0.06), (-0.34, -0.03), (0.00, -0.08), (0.26, -0.16),
-                       (0.56, -0.30), (0.80, -0.18)]))
-    d = dist(polygon(skull))
-    r.put(soft(d), 36 + 17 * round_up(d, 95), mix(white, shade, 0.85 * np.clip(1 - d / 34, 0, 1) ** 2), 0.95)
-    # 牙
-    for x, y, size, flip in ((-0.86, -0.04, 0.17, 1), (-0.66, -0.06, 0.10, 1), (-0.48, -0.05, 0.09, 1), (-0.30, -0.03, 0.09, 1), (-0.68, -0.30, 0.13, -1), (-0.50, -0.32, 0.08, -1), (-0.32, -0.33, 0.08, -1)):
-        part(at([(x - size * 0.36, y + 0.03 * flip), (x + size * 0.36, y + 0.03 * flip), (x + size * 0.05, y - size * flip)]), 46, 6, 9, white)
-    # 唇线、鼻孔、眉骨、眼睛、耳朵
-    ridge = ndi.gaussian_filter(stroke(at([(-0.98, 0.02), (-0.66, 0.00), (-0.34, 0.03), (0.00, -0.02), (0.30, -0.10)]), 0.007), 2.5)
-    r.h -= 6 * ridge
-    r.color = mix(r.color, shade, ridge)
-    part(at(smooth([(-0.88, 0.17), (-0.80, 0.23), (-0.72, 0.19), (-0.78, 0.14)])), 44, 1, 8, rgb("5A3B86"), 0.7)
-    part(at(smooth([(-0.10, 0.20), (0.06, 0.30), (0.24, 0.27), (0.30, 0.18), (0.10, 0.13)])), 49, 4, 14, rgb("F8F2FF"))
-    part(at(ellipse(0.10, 0.215, 0.072, 0.072)), 53, 3, 14, violet)
-    part(at(ellipse(0.10, 0.215, 0.022, 0.062)), 55, 2, 8, rgb("1D1440"), 0.95)
-    part(at(ellipse(0.075, 0.245, 0.018, 0.018)), 58, 2, 6, white)
-    tuft(at([(-0.16, 0.24), (0.08, 0.40), (0.36, 0.38), (0.58, 0.52)]), 0.024, 51, violet)
-    part(at(smooth([(0.56, 0.16), (0.74, 0.36), (1.06, 0.48), (0.96, 0.24), (0.72, 0.06)])), 50, 6, 20, mix(lilac, white, (X - 0.06) * 6))
-    # 腮边的须和两条长须
-    for root, mid, tip in (((0.46, -0.34), (0.50, -0.58), (0.36, -0.78)), ((0.20, -0.46), (0.20, -0.66), (0.04, -0.82)), ((-0.40, -0.50), (-0.38, -0.66), (-0.52, -0.80))):
-        tuft(at([root, mid, tip]), 0.024, 38, lilac)
-    for path in ([(-0.86, 0.10), (-1.18, 0.02), (-1.22, -0.36), (-0.98, -0.66), (-1.12, -0.94)], [(-0.84, 0.30), (-1.12, 0.52), (-0.98, 0.84), (-0.62, 0.86), (-0.44, 1.06)]):
-        d, t, u, _ = tube(at(path), [0.014, 0.013, 0.011, 0.008, 0.002], 30)
-        r.put(soft(d), 40 + 7 * np.sqrt(np.clip(1 - u**2, 0, 1)), mix(white, lilac, t), 0.95)
-    return r
+    """涉水的白龙，由插画转成浮雕，做法和人物相同"""
+    return artwork("dragon")
 
 
 REVERSES: dict[str, Callable[[], Relief]] = {"claude": claude, "deepseek": deepseek, "gemini": gemini, "gpt": gpt}
 # 正面的名字：文字、起止角度（12 点方向为 0，顺时针）、字高
 TITLES = {"claude": ("CLAUDE", -78, -33, 0.105), "deepseek": ("DEEPSEEK", 20, 69, 0.092), "gemini": ("GEMINI", -104, -62, 0.098), "gpt": ("GPT", 39, 62, 0.120)}
+
+# 反面文字的起止角度和字高，没写的用默认值；白龙的翼尖较高，文字略小并让开
+BACK_TITLES = {"gpt": (-37, 32, 0.098)}
 
 
 def lettering(text: str, start: float, end: float, size: float) -> tuple[F, F]:
@@ -534,17 +338,15 @@ Face = tuple[F, F, F, F, F]  # 高度、做旧深浅、颜料颜色、颜料浓�
 
 
 def obverse(name: str) -> Face:
-    h = np.asarray(Image.open(PORTRAIT / f"{name}.png"), np.float32) / 65535 * RANGE
-    ink = np.asarray(Image.open(PORTRAIT / f"{name}-ink.png"), np.float32) / 255
-    color = np.asarray(Image.open(PORTRAIT / f"{name}-color.webp").convert("RGB"), np.float32) / 255
+    r = artwork(name)
     letters, clear = lettering(*TITLES[name])
     keep = inside(0.885) * clear
-    return h * keep + letters + border(), ink[..., 0] * keep, color, ink[..., 1] * keep, ink[..., 2] * keep
+    return r.h * keep + letters + border(), r.tone * keep, r.color, r.paint * keep, r.key * keep
 
 
 def reverse(name: str) -> Face:
     r = REVERSES[name]()
-    letters, clear = lettering("COIN FLIP", -38, 38, 0.112)
+    letters, clear = lettering("COIN FLIP", *BACK_TITLES.get(name, (-38, 38, 0.112)))
     keep = inside(0.885) * clear
     return ndi.gaussian_filter(r.h, 1.5) * keep + letters + border(), r.tone * keep, r.color, ndi.gaussian_filter(r.paint, 1.0) * keep, ndi.gaussian_filter(r.key, 1.0) * keep
 

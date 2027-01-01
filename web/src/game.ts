@@ -26,6 +26,8 @@ const ARRANGE = 0.42;
 const SLOW_SPEED = 0.3;
 /** 空中跟拍的弹簧频率，跟随滞后约 2 / FOLLOW 秒 */
 const FOLLOW = 12;
+/** 提前多少秒为要弹远的物体拉开镜头 */
+const LOOKAHEAD = 0.35;
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
@@ -235,7 +237,7 @@ export class Game {
     else if (this.phase === "hold") this.hold();
     else if (this.phase === "flick") this.flick();
     else this.fly(dt);
-    const camera = this.stage.stepCamera(dt);
+    const camera = this.stage.stepCamera(dt, this.phase === "fly" ? this.pose : undefined);
     this.stage.setPose(this.pose);
     this.stage.render();
     return busy || camera;
@@ -323,7 +325,7 @@ export class Game {
       this.stage.aimRest(this.pose, this.count, 5);
     } else if (!this.closing) {
       const next = pb.ahead((2 / FOLLOW) * speed);
-      this.stage.follow(next.x, next.y, next.z, this.count, FOLLOW);
+      this.stage.follow(next.x, next.y, next.z, pb.path(LOOKAHEAD * speed), this.count, FOLLOW, dt);
     }
     if (pb.finished && this.up) this.settle(this.up);
   }

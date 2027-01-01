@@ -88,7 +88,7 @@ def record(index: int) -> None:
     with sync_playwright() as p:
         b = p.chromium.launch(channel="chrome", headless=True, args=["--use-angle=d3d11", "--ignore-gpu-blocklist"])
         page = b.new_context(viewport=VIEW, device_scale_factor=2, locale="zh-CN").new_page()
-        design, coins, dice = [("deepseek", 1, 0), ("deepseek", 1, 0), ("gemini", 1, 0), ("claude", 1, 0), ("gemini", 6, 3), ("deepseek", 100, 30), ("gpt", 3, 2), ("claude", 20, 6)][index]
+        design, coins, dice = [("deepseek", 1, 0), ("deepseek", 2, 0), ("gemini", 1, 0), ("claude", 1, 0), ("gemini", 6, 3), ("deepseek", 100, 30), ("gpt", 3, 2), ("claude", 20, 6)][index]
         slow = "true" if index == 3 else "false"
         page.add_init_script(f"localStorage['coinflip.settings.v1'] ??= JSON.stringify({{design:'{design}',coins:{coins},dice:{dice},slow:{slow},hinted:true}})")
         page.goto("http://127.0.0.1:5195/")
@@ -136,7 +136,9 @@ def play(index: int, page: Page, wait, tap, toss) -> None:
         wait(0.6)
         toss(0.85, 1.3)
     elif index == 1:
-        wait(0.9)
+        # 两枚硬币一正一反，同时看到两面
+        page.evaluate("() => { const g = window.__game; g.setItems(3, 0, true); g.values = [1, 0, 1]; g.setItems(2, 0, true); }")
+        wait(1.3)
         for i in (2, 3, 4):
             tap("#open-settings", 0.45)
             tap(f"#set-design button:nth-child({i})", 0.45)

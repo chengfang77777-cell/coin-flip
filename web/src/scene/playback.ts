@@ -1,5 +1,7 @@
 import { EVENT_STRIDE, FRAME_DT, STRIDE } from "../core/spec.ts";
 
+const PATH_STEPS = 6;
+
 /** 接收物理线程流式送来的轨迹，按任意刷新率插值播放。 */
 export class Playback {
   time = 0;
@@ -67,6 +69,19 @@ export class Playback {
       onEvent(this.events[e + 1], this.events[e + 2], this.events[e + 3]);
       this.eventCursor += EVENT_STRIDE;
     }
+  }
+
+  /** 从现在到 seconds 秒后，隔一段取一次各物体的位置 */
+  path(seconds: number): Float32Array[] {
+    const keep = this.cursor;
+    const out: Float32Array[] = [];
+    for (let k = 0; k <= PATH_STEPS; k++) {
+      const index = Math.min(this.total - 1, Math.floor((this.time + (seconds * k) / PATH_STEPS) / FRAME_DT));
+      const { data, offset } = this.locate(index);
+      out.push(data.subarray(offset, offset + this.count * STRIDE));
+    }
+    this.cursor = keep;
+    return out;
   }
 
   /** 稍后时刻的整体位置（平均 x、z 与偏高处的高度），给镜头提前量，抵消跟随滞后 */

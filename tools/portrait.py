@@ -1,4 +1,4 @@
-"""把头像插画变成硬币正面的浮雕：portrait.py [人物…]，不带参数时四位都生成。
+"""把头像插画变成硬币正面的浮雕：portrait.py [人物…]，不带参数时全部生成。
 
 插画放在 assets/source/<人物>.webp（不提交）；输出随仓库提交。人物分区见 characters.py。
 assets/coin/<人物>.png 是 16 位高度，<人物>-color.webp 是颜料颜色，<人物>-ink.png 的三个通道是做旧深浅、颜料浓度和点缀范围。
@@ -111,7 +111,7 @@ def relief(name: str) -> tuple[F, F, F, F, F]:
     px, py = (xx - N / 2) / c.k + c.cx, (yy - N / 2) / c.k + c.cy
     hx, hy, hw, hh = who.head
     head = np.sqrt(np.clip(1 - ((px - hx) / hw) ** 2 - ((py - hy) / hh) ** 2, 0, 1))
-    height, tone, paint, key = (np.zeros((N, N)) for _ in range(4))
+    height, tone, paint, key, lift = (np.zeros((N, N)) for _ in range(5))
     for layer in who.layers:
         m = c.mask(layer)
         line = ink * np.clip((layer.light_gate - lum) / 0.13, 0, 1) if layer.light_gate else ink
@@ -124,7 +124,10 @@ def relief(name: str) -> tuple[F, F, F, F, F]:
             shade = shade + 0.056 * layer.fine * np.clip(-fine, 0, 1) + 0.05 * layer.wide * np.clip(-wide, 0, 1)
         z = layer.base + layer.head * head + layer.rise * dome(m, layer.reach) + layer.fine * fine + layer.wide * wide - layer.line * line
         a = np.clip(ndi.distance_transform_edt(m) / 2.5, 0, 1)
-        height = height * (1 - a) + z * a
+        if layer.fade:
+            a = a * np.clip((py - layer.fade[0]) / (layer.fade[1] - layer.fade[0]), 0, 1)
+        height = np.maximum(height, z * a) if layer.merge else height * (1 - a) + z * a
+        lift = lift * (1 - a) + layer.lift * a
         tone = tone * (1 - a) + np.clip(shade, 0, 1) * a
         paint = np.maximum(paint, PAINT * a)
         spot = np.zeros((N, N))
@@ -135,12 +138,23 @@ def relief(name: str) -> tuple[F, F, F, F, F]:
         key = key * (1 - a) + spot * a
     # 颜料取插画原色，提高饱和度和亮度，缩小后仍然醒目
     hsv = cv2.cvtColor(cv2.bilateralFilter(c.rgb, 9, 30, 5).astype(np.float32) / 255, cv2.COLOR_RGB2HSV)
-    hsv[..., 1] = np.clip(hsv[..., 1] * 1.25, 0, 1)
-    hsv[..., 2] = np.clip(hsv[..., 2], 0, 1) ** 0.70
+    hsv[..., 1] = np.clip(hsv[..., 1] * who.vivid, 0, 1)
+    hsv[..., 2] = np.clip(hsv[..., 2], 0, 1) ** who.gamma
     for layer in who.layers:
         if layer.eye:
             hsv[..., 2] = np.where(c.mask(layer), np.clip(hsv[..., 2] * 1.25, 0, 1), hsv[..., 2])
     color = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB).astype(float)
+    if lift.any():
+        # 大块明暗压向亮处，细节的明暗略加强；越亮的地方颜色越淡
+        # 背光的白色在插画里偏青，补回红色才是白的
+        cyan = np.clip(np.minimum(color[..., 1], color[..., 2]) - color[..., 0], 0, None)
+        color[..., 0] += 0.6 * cyan * (lift > 0)
+        value = color.max(-1)
+        base = ndi.gaussian_filter(value, 26)
+        goal = np.clip(base + (1 - base) * lift + 2.0 * (value - base), 0.05, 1)
+        fade = np.clip((goal - value) * 0.6, 0, 0.6)[..., None]
+        bright = color * (goal / np.maximum(value, 0.05))[..., None]
+        color = np.where(lift[..., None] > 0, bright * (1 - fade) + goal[..., None] * fade, color)
     return ndi.gaussian_filter(np.maximum(height, 0), 1.3), ndi.gaussian_filter(tone, 1.0), color, paint, key
 
 

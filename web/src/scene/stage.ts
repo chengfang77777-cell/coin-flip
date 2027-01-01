@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { COIN, trayFor, type Tray } from "../core/spec.ts";
+import { COIN, STRIDE, trayFor, type Tray } from "../core/spec.ts";
 import { CoinMeshes, type CoinMaps, type Design, type Finish } from "./coin.ts";
 import { DiceMeshes } from "./dice.ts";
 import { TrayModel, type Lining } from "./tray.ts";
@@ -65,6 +65,8 @@ export class Stage {
   private readonly look = new THREE.Vector3();
   private width = 1;
   private height = 1;
+  /** 为了装下所有物体，镜头当前要退到的距离 */
+  private wide = 0;
   private insetTop = 0;
   private insetBottom = 0;
   private dpr = 1;
@@ -284,12 +286,63 @@ export class Stage {
 
   /** 拉到能看见整个托盘 */
   aimTray(rate: number): void {
+    this.wide = 0;
     const t = this.trayShape;
     this.aim({ x: 0, y: 0, z: 0, hx: t.hx + WALL_VIEW, hz: t.hz + WALL_VIEW, pitch: 1.08 }, rate);
   }
 
-  /** 跟拍空中的硬币：偏俯视，硬币迎着镜头飞起，始终以皮面为背景 */
-  follow(x: number, height: number, z: number, count: number, rate: number): void {
+  /** 以当前朝向对准 look 时，镜头至少要退到多远，才能让每个物体连同四周 margin 都在可见区域内 */
+  private reach(pose: Float32Array, look: { x: number; y: number; z: number }, pitch: number, margin: number): number {
+    const tv = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const th = tv * this.camera.aspect;
+    const usable = tv * Math.max(0.3, (this.height - this.insetTop - this.insetBottom) / this.height);
+    const [sin, cos] = [Math.sin(pitch), Math.cos(pitch)];
+    let far = 0;
+    for (let o = 0; o < pose.length; o += STRIDE) {
+      const y = pose[o + 1] - look.y;
+      const z = pose[o + 2] - look.z;
+      const across = (Math.abs(pose[o] - look.x) + margin) / th;
+      const along = (Math.abs(y * cos - z * sin) + margin) / usable;
+      far = Math.max(far, Math.max(across, along) + y * sin + z * cos);
+    }
+    return far;
+  }
+
+  /** 在垂直于视线的平面内把镜头目标移动最小的距离，让 path 里的物体尽量都进画面。返回移动后需要的镜头距离 */
+  private center(path: Float32Array[], pitch: number, dist: number): number {
+    const tv = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const th = tv * this.camera.aspect;
+    const usable = tv * Math.max(0.3, (this.height - this.insetTop - this.insetBottom) / this.height);
+    const [sin, cos] = [Math.sin(pitch), Math.cos(pitch)];
+    const look = { x: this.cam.x.target, y: this.cam.y.target, z: this.cam.z.target };
+    // 每个物体都给出镜头目标的允许范围，取交集；没有交集就取正中
+    let [x0, x1, u0, u1] = [-Infinity, Infinity, -Infinity, Infinity];
+    for (const pose of path) {
+      for (let o = 0; o < pose.length; o += STRIDE) {
+        const x = pose[o] - look.x;
+        const y = pose[o + 1] - look.y;
+        const z = pose[o + 2] - look.z;
+        const depth = dist - y * sin - z * cos;
+        const u = y * cos - z * sin;
+        const w = depth * th - AIR;
+        const h = depth * usable - AIR;
+        x0 = Math.max(x0, x - w);
+        x1 = Math.min(x1, x + w);
+        u0 = Math.max(u0, u - h);
+        u1 = Math.min(u1, u + h);
+      }
+    }
+    const nearest = (a: number, b: number): number => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, 0)));
+    const dx = nearest(x0, x1);
+    const du = nearest(u0, u1);
+    look.x = this.cam.x.target += dx;
+    look.y = this.cam.y.target += du * cos;
+    look.z = this.cam.z.target -= du * sin;
+    return path.reduce((far, pose) => Math.max(far, this.reach(pose, look, pitch, AIR)), 0);
+  }
+
+  /** 跟拍空中的硬币：偏俯视，硬币迎着镜头飞起，始终以皮面为背景。path 是接下来一小段时间里各物体的位置 */
+  follow(x: number, height: number, z: number, path: Float32Array[], count: number, rate: number, dt: number): void {
     const t = this.trayShape;
     const close = count <= 3;
     const view = { hx: close ? 6.4 : t.hx + WALL_VIEW, hz: close ? 6.4 : t.hz + WALL_VIEW, pitch: 1.41 };
@@ -300,6 +353,10 @@ export class Stage {
     this.cam.y.target = Math.max(0, height * 0.6 * Math.min(1, 64 / d), height - eye + 27);
     // 高抛时镜头向后让一点，硬币不会顶到画面上沿
     this.cam.z.target -= ((height - this.cam.y.target) * 0.55) / Math.tan(view.pitch);
+    // 有物体要弹远时先平移镜头，平移装不下再后退；退开后慢慢推回来，画面不会来回缩放
+    const need = this.center(path, view.pitch, Math.max(d, this.wide));
+    this.wide = Math.max(need, this.wide + (need - this.wide) * (1 - Math.exp(-RETURN * dt)));
+    this.cam.dist.target = Math.max(d, this.wide);
   }
 
   /** 对准静止后的硬币 */
@@ -326,14 +383,15 @@ export class Stage {
     );
   }
 
-  /** 推进镜头。返回 true 表示还没停稳，需要继续渲染。 */
-  stepCamera(dt: number): boolean {
+  /** 推进镜头。给出 pose 时保证其中每个物体都在画面内。返回 true 表示还没停稳，需要继续渲染。 */
+  stepCamera(dt: number, pose?: Float32Array): boolean {
     let busy = false;
     for (const s of Object.values(this.cam)) {
       s.step(dt, this.rate);
       if (!s.resting) busy = true;
     }
     const { x, y, z, dist, pitch } = this.cam;
+    if (pose) dist.value = Math.max(dist.value, this.reach(pose, { x: x.value, y: y.value, z: z.value }, pitch.value, COIN.radius + 0.1));
     this.look.set(x.value, y.value, z.value);
     this.camera.position.set(x.value, y.value + Math.sin(pitch.value) * dist.value, z.value + Math.cos(pitch.value) * dist.value);
     this.camera.lookAt(this.look);
@@ -406,3 +464,7 @@ export class Stage {
 /** 状态栏图标所在高度（CSS 像素）的两倍，换算成归一化坐标用 */
 const STATUS_BAR = 40;
 const WALL_VIEW = 1.75;
+/** 跟拍时物体中心到画面边缘至少留出的距离 */
+const AIR = COIN.radius + 1;
+/** 退开后推回来的快慢 */
+const RETURN = 1.6;
